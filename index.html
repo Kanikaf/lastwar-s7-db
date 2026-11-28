@@ -121,7 +121,7 @@ main{max-width:1180px;margin:0 auto;padding:16px 20px 48px}
 .cgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}
 .cgrid .field{min-width:0}
 .wklabel{font-size:13px;color:var(--muted)}
-.wkbtns{display:grid;grid-template-columns:1.4fr repeat(8,1fr);gap:3px;margin:4px 0 6px}
+.wkbtns{display:grid;grid-template-columns:1.4fr 1.4fr repeat(8,1fr);gap:3px;margin:4px 0 6px}
 .wkbtns button{padding:5px 0 4px;border:1px solid var(--line);background:var(--bg);border-radius:3px;cursor:pointer;font-weight:700;font-size:14px;line-height:1.3}
 .wkbtns button.pre{font-size:11px}
 .wkbtns button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
@@ -142,6 +142,8 @@ main{max-width:1180px;margin:0 auto;padding:16px 20px 48px}
 .ev .sub{font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap}
 .ev .new{font-size:11px;color:var(--accent);font-weight:700;margin-left:4px}
 .empty{font-size:13px;color:var(--muted);margin:4px 0}
+.steps{margin:2px 0 6px;padding-left:1.4em;font-size:13px}
+.steps li{margin:1px 0}
 
 .mbar,.sheet-close{display:none}
 .scrim[hidden]{display:none}
@@ -273,7 +275,7 @@ var UI_EN={
  '#720 カニカフの趣味によるまとめです':'Unofficial hobby guide by Kanikafu (#720)','テスト版':'TEST',
  'あなたの条件':'Your settings','サーバー番号':'Server No.','職業':'Class','エンジニア':'Engineer','戦争指導者':'War Leader','選んでください':'Select',
  '役職':'Alliance rank','盟主':'R5','戦神':'Warlord','女神':'Muse','理事':'Recruiter','執事':'Butler','R4（役職なし）':'R4 (no title)','一般メンバー':'Member (R1–R3)',
- '作戦計画システム':'Battle plan','まだ選んでいない':'Not chosen yet','シーズンの週':'Season week','開幕前':'Pre-season','いま':'now',
+ '作戦計画システム':'Battle plan','まだ選んでいない':'Not chosen yet','シーズンの週':'Season week','開幕前':'Pre-season','いま':'now','開幕日':'Launch day','アプデ':'update','シーズン職業スキル':'Season profession skills','S7で廃止':'removed in S7','S7新':'NEW','この日から始まるもの':'Starting this day','開幕日の予定はまだ登録されていません。':'Nothing registered for launch day yet.',
  'イベントを押すと説明が出ます':'Tap an event for details','すべて':'All','シーズン':'Season','基地':'Base','英雄':'Hero','その他':'Other','イベ':'EV','他':'ETC',
  'シーズンイベント':'Season event','基地育成':'Base growth','英雄育成':'Hero growth','その他イベント':'Other event',
  '毎日やること':'Daily tasks','今週開催中':'Running this week','曜日・時刻のイベント':'Events by day & time','今週から':'new this week','今日':'today',
@@ -431,7 +433,7 @@ function season(){
 function dayDate(d,S){return S.open?new Date(S.open.getTime()+(d-1)*86400000):null}
 function dayLabel(d,S){var x=dayDate(d,S);return x?dow(x)+'曜日（'+md(x)+'）':d+'日目'}
 function weekRange(w,S){var a=dayDate((w-1)*7+1,S),b=dayDate(w*7,S);return a?md(a)+'〜'+md(b):((w-1)*7+1)+'〜'+(w*7)+'日目'}
-function curWeek(){var S=season();if(st.week!=null)return st.week;if(S.phase==='in')return S.week;if(S.phase==='end')return 8;return 1}
+function curWeek(){var S=season();if(st.week==='open')return 1;if(st.week!=null)return st.week;if(S.phase==='in')return S.week;if(S.phase==='end')return 8;return 1}
 
 /* ===== 条件での絞り込み ===== */
 function visible(r){
@@ -476,10 +478,11 @@ function renderCond(){
   $('#cServer').value=st.server||''; $('#cJob').value=st.job||''; $('#cRole').value=st.role||'';
   $('#cJob').classList.toggle('unset',!st.job); $('#cRole').classList.toggle('unset',!st.role);
   var S=season(), w=curWeek(), sel=st.week==null?(S.phase==='in'?S.week:(S.phase==='end'?8:1)):st.week;
-  var nowKey=S.phase==='in'?String(S.week):(S.phase==='pre'?'pre':'');
-  var html=['pre','1','2','3','4','5','6','7','8'].map(function(k){
-    var on=(k==='pre'?st.week==='pre':String(sel)===k&&st.week!=='pre');
-    return '<button type="button" class="'+(k==='pre'?'pre':'')+'" data-wk="'+k+'" aria-pressed="'+on+'">'+(k==='pre'?'開幕前':k)+'<small>'+(k===nowKey?'いま':'&nbsp;')+'</small></button>'}).join('');
+  var nowKey=S.phase==='in'?(S.day===1?'open':String(S.week)):(S.phase==='pre'?'pre':'');
+  var html=['pre','open','1','2','3','4','5','6','7','8'].map(function(k){
+    var sp=(k==='pre'||k==='open');
+    var on=sp?st.week===k:(String(sel)===k&&!(st.week==='pre'||st.week==='open'));
+    return '<button type="button" class="'+(sp?'pre':'')+'" data-wk="'+k+'" aria-pressed="'+on+'">'+(k==='pre'?'開幕前':k==='open'?'開幕日':k)+'<small>'+(k===nowKey?'いま':(k==='open'?'アプデ':'&nbsp;'))+'</small></button>'}).join('');
   $('#wkBtns').innerHTML=html; $('#mWk').innerHTML=html;
   var t;
   if(!st.server) t='サーバー番号を入れると、いまの週がわかります';
@@ -492,12 +495,13 @@ function renderCond(){
   var rg='';
   if(S.open){
     if(st.week==='pre'){var ps=new Date(S.open.getTime()-14*86400000),pe=new Date(S.open.getTime()-86400000);rg='プレシーズン：'+md(ps)+'（'+dow(ps)+'）〜'+md(pe)+'（'+dow(pe)+'）';}
+    else if(st.week==='open'){var od=dayDate(1,S);rg='開幕日：'+md(od)+'（'+dow(od)+'）・1日目';}
     else{var a0=dayDate((sel-1)*7+1,S),b0=dayDate(sel*7,S);rg='第'+sel+'週：'+md(a0)+'（'+dow(a0)+'）〜'+md(b0)+'（'+dow(b0)+'）';}
   }
   $('#wkRange').textContent=rg;
   $('#mWkRange').textContent=rg;
   $('#mSum').textContent=[st.server?'#'+st.server:'サーバー未設定',st.job||'職業未選択',st.plan||'',st.role?(st.role==='R4'?'R4':st.role==='一般'?'一般メンバー':st.role):''].filter(Boolean).join('・');
-  $('#mEvBtn').textContent=(st.week==='pre'?'開幕前':'第'+w+'週')+'のイベントを見る';
+  $('#mEvBtn').textContent=(st.week==='pre'?'開幕前':st.week==='open'?'開幕日':'第'+w+'週')+'のイベントを見る';
 }
 
 /* ===== 右側：イベント欄 ===== */
@@ -517,6 +521,26 @@ function renderEvents(){
     var grp=[['開幕2週間前から',function(k){return /2週/.test(k['対象週'])}],['開幕1週間前から',function(k){return /1週/.test(k['対象週'])}],['開幕までに',function(k){return !/[12]週/.test(k['対象週'])}]];
     grp.forEach(function(g){var list=pre.filter(g[1]);if(list.length)h+='<div class="sec">'+g[0]+'</div>'+list.map(function(k){return '<button type="button" class="ev" data-k="'+esc(k['知識ID'])+'">'+kindLabel(k['種類'])+'<span>'+esc(k['項目'])+'</span></button>'}).join('')});
     $('#evList').innerHTML=h||'<div class="empty">開幕前の情報はまだ登録されていません。</div>';
+    return;
+  }
+  if(st.week==='open'){
+    // 開幕日（1日目）：時刻つきの予定をアップデート前→後の順に、やることを並べて見せる
+    var od=dayDate(1,S);
+    $('#evTitle').textContent='開幕日のイベント（'+(od?md(od)+'・':'')+'1日目）';
+    var d1=rows('予定表').filter(function(r){return num(r['開始日目'])===1}).filter(kindOk);
+    var timed=groupSingles(d1.filter(function(r){return r['時刻']&&num(r['終了日目']||r['開始日目'])===1}));
+    timed.sort(function(a,b){var p=function(t){var m=String(t).split(':');return (+m[0])*60+(+m[1]||0)};return p(a.time)-p(b.time)});
+    var h='';
+    timed.forEach(function(g){
+      h+='<div class="sec">'+esc(g.name)+'</div><button type="button" class="ev" data-day="1" data-time="'+esc(g.time)+'" data-name="'+esc(g.name)+'"><span class="tm">'+esc(localTime(od,g.time))+'</span>'+kindLabel(g.kind)+'<span>'+esc(g.rows[0]['内容']||g.name)+'</span></button>';
+      var st_=g.rows.map(function(r){return r['やること（1行）']}).filter(Boolean);
+      if(st_.length) h+='<ul class="steps">'+st_.map(function(s){return '<li>'+esc(s)+'</li>'}).join('')+'</ul>';
+    });
+    var tips=rows('知識メモ').filter(function(k){return /開幕当日/.test(k['タグ'])}).filter(kindOk);
+    if(tips.length) h+='<div class="sec">ポイント</div>'+tips.map(function(k){return '<button type="button" class="ev" data-k="'+esc(k['知識ID'])+'">'+kindLabel(k['種類'])+'<span>'+esc(k['項目'])+'</span></button>'}).join('');
+    var starts=d1.filter(function(r){return num(r['終了日目'])!=null&&num(r['終了日目'])!==1});
+    if(starts.length) h+='<div class="sec">この日から始まるもの</div>'+starts.map(function(r){return '<button type="button" class="ev" data-name="'+esc(r['イベント名'])+'">'+kindLabel(r['種類'])+'<span>'+esc(r['イベント名'])+(r['内容']?' '+esc(r['内容']):'')+'</span><span class="sub">1〜'+esc(r['終了日目'])+'日目</span></button>'}).join('');
+    $('#evList').innerHTML=h||'<div class="empty">開幕日の予定はまだ登録されていません。</div>';
     return;
   }
   var w=curWeek(), wd=weekData(w);
@@ -701,6 +725,26 @@ function answerAllDays(fromW,toW){
   h+='<p class="muted" style="font-size:12px">週をまたいで続くイベント（殲滅作戦など）は、週ボタンか「◯週目」で確認できます。時刻はこの端末の時間です。</p>';
   botSay(h);
 }
+// シーズン職業スキル：タグ「シーズンスキル」の知識メモを、要点の先頭の「LvNN」で段ごとに並べる。説明は新スキルと変更点だけ
+function skillRows(){return rows('知識メモ').filter(function(k){return split(k['タグ']).indexOf('シーズンスキル')>=0}).map(function(k){var m=String(k['要点（管理者の言葉・1〜2行）']).match(/^Lv(\d+)/);return {k:k,lv:m?+m[1]:999}}).filter(function(x){return x.lv<999}).sort(function(a,b){return a.lv-b.lv})}
+function answerSkills(){
+  var list=skillRows(), P='要点（管理者の言葉・1〜2行）';
+  if(!list.length){botSay('<p>シーズン職業スキルの情報はまだ登録されていません。</p>');return}
+  var h='<p class="lead">シーズン職業スキル'+(st.job?'（'+esc(st.job)+'）':'')+'</p><p class="muted" style="font-size:13px">スキルツリーの右の列です。S7はLv90までS3と同じで、新しいスキルと変わった点だけ説明を付けています。</p><table class="tt"><tbody>';
+  var parts=[];
+  list.forEach(function(x){
+    var k=x.k, tags=split(k['タグ']), pt=String(k[P]), mx=(pt.match(/最大(\d+)/)||[])[1], note='';
+    if(tags.indexOf('S7新スキル')>=0){note='<span class="nexttag">S7新</span>'+(forWho(k)?'<span class="role">'+esc(forWho(k))+'</span>':'')+'<br><span style="font-size:13px">'+esc(pt.replace(/^Lv\d+・最大\d+。/,''))+'</span>';parts.push(k['パーツID'])}
+    else if(tags.indexOf('S7廃止')>=0){note=' <span class="muted">S7で廃止</span>'}
+    else if(tags.indexOf('S7変更')>=0){var c=pt.match(/S7は[^。（）]*/);note=' <span class="role">'+esc(c?c[0]:'S7で変更')+'</span>'}
+    var dead=tags.indexOf('S7廃止')>=0;
+    h+='<tr><th>Lv'+(x.lv<999?x.lv:'?')+'</th><td><button type="button" class="link" data-k="'+esc(k['知識ID'])+'"'+(dead?' style="text-decoration:line-through"':'')+'>'+esc(k['項目'])+'</button>'+(mx&&!dead?' <span class="muted">最大'+mx+'</span>':'')+note+'</td></tr>';
+  });
+  h+='</tbody></table>';
+  if(!st.job) h+='<p class="muted" style="font-size:12px">職業を選ぶと、その職業だけのスキル（戦争指導者の分身基地など）も表示します。</p>';
+  else h+='<p class="muted" style="font-size:12px">スキル名を押すと、効果が出ます。</p>';
+  botSay(h+partHtml(parts));
+}
 function answerPre(which,note){   // which: 1=開幕1週間前, 2=開幕2週間前, 0=開幕前すべて
   var S=season();
   var all=preferS7(rows('知識メモ').filter(function(k){return /開幕前|プレ|予告|準備/.test(k['対象週']+' '+k['タグ']+' '+k['項目'])}));
@@ -849,6 +893,12 @@ function handleQ(q,svInQ){
   if(isThanks(t)){ansType='あいさつ';botSay('<p>ありがとう！！めっちゃうれしいです！！！</p>');return}
   // 作者（カニカフ）についての質問は、管理者に知らせずにひと言で返す
   if(/^(カニ|かに|蟹)(カフ|かふ)?(さん|ちゃん|くん)?(の|って|は)/.test(t)){ansType='あいさつ';botSay('<p>ひみつです！！S7のことなら何でも聞いてください！</p>');return}
+  // シーズン職業スキル：スキル名が入っていればそのスキル、なければ段ごとの一覧
+  if(/職業スキル|シーズンスキル|スキルツリー|シーズン職業/.test(t)){
+    var sk=skillRows().map(function(x){return x.k}).filter(function(k){return t.indexOf(k['項目'])>=0});
+    if(sk.length){answerKnowledge(sk);return}
+    answerSkills();return
+  }
   var detail=/詳し|くわし|仕組み|システム|ルール|マップ|施設|勝ち|負け/.test(t);
   // 「〜について詳しく知りたい」などの言い回しは、探す言葉から外す
   var t0=t.replace(/^[・\-\*•]+/,'').replace(/(について|に関して|って)?(もっと)?(詳しく|くわしく)?(知りたい|教えて(ください|ほしい)?|説明して(ください)?)(です)?[。！!？?]*$/,'');
@@ -956,10 +1006,13 @@ function handleQ(q,svInQ){
       .concat(rows('毎日やること').map(function(m){var r={'項目':m['名前']+'（毎日）','タグ':'','パーツID':m['パーツID'],'対象職業':m['対象職業'],'対象作戦計画':m['対象作戦計画'],'対象役職':m['対象役職']};r[P]=m['やること（1行）'];return {r:r,txt:m['名前']+' '+m['やること（1行）'],body:m['やること（1行）']}}));
     var cand=pool.filter(function(p){return terms.some(function(x){return p.txt.indexOf(x)>=0})});
     var good=cand.filter(function(p){return want.test(p.body)}), rest=cand.filter(function(p){return good.indexOf(p)<0});
-    var s7f=function(a){return a.filter(function(p){return !isS3(p.r)}).concat(a.filter(function(p){return isS3(p.r)}))};
+    var s7f=function(a){
+      var pl=function(p){return !/作戦|計画/.test(t)&&split(p.r['タグ']).indexOf('作戦計画')>=0};   // 作戦計画の話でなければ、作戦計画の行はいちばん後ろへ
+      var b=a.filter(function(p){return !pl(p)});
+      return b.filter(function(p){return !isS3(p.r)}).concat(b.filter(function(p){return isS3(p.r)}),a.filter(pl))};
     var picked=s7f(good).concat(s7f(rest)).map(function(p){return p.r});
     var wn='';
-    if(/上限/.test(t)&&!picked.slice(0,6).some(function(r){return /1日に?\d+回|\d+回まで|上限\d+/.test(r[P])})) wn='1日に獲得できる回数の上限は、まだ登録されていません。';
+    if(/上限/.test(t)&&!picked.slice(0,6).some(function(r){return split(r['タグ']).indexOf('作戦計画')<0&&/1日に?\d+回|\d+回まで|上限\d+/.test(r[P])})) wn='1日に獲得できる回数の上限は、まだ登録されていません。';
     if(picked.length){answerKnowledge(picked,wn,6);return}
   }
   if(ks.length){
@@ -980,7 +1033,7 @@ function handleQ(q,svInQ){
   NEED_AI=true;   // 言葉のパターンでは答えられなかった → AIに振り分けを頼む
 }
 
-[['answerWeek','週'],['answerDay','日'],['answerEvent','イベント'],['answerKnowledge','知識'],['answerOverview','流れ'],['answerSchedule','開幕日'],['answerAllDays','日ごと一覧'],['answerDaily','毎日'],['answerPre','開幕前'],['notFound','見つからない']].forEach(function(x){
+[['answerWeek','週'],['answerDay','日'],['answerEvent','イベント'],['answerKnowledge','知識'],['answerOverview','流れ'],['answerSchedule','開幕日'],['answerAllDays','日ごと一覧'],['answerDaily','毎日'],['answerPre','開幕前'],['answerSkills','職業スキル'],['notFound','見つからない']].forEach(function(x){
   var f=eval(x[0]); var w=function(){ansType=x[1];return f.apply(this,arguments)};
   eval(x[0]+'=w');
 });
@@ -1021,7 +1074,7 @@ $('#scrim').addEventListener('click',function(){openSheet(null)});
 function sideClick(e){
   var sh=e.target.closest('[data-sheet]'); if(sh){openSheet(sh.dataset.sheet);return}
   if(e.target.closest('[data-close]')){openSheet(null);return}
-  var wk=e.target.closest('[data-wk]'); if(wk){st.week=wk.dataset.wk==='pre'?'pre':+wk.dataset.wk;renderCond();renderEvents();return}
+  var wk=e.target.closest('[data-wk]'); if(wk){st.week=(wk.dataset.wk==='pre'||wk.dataset.wk==='open')?wk.dataset.wk:+wk.dataset.wk;renderCond();renderEvents();return}
   var kd=e.target.closest('[data-kind]'); if(kd){st.kind=kd.dataset.kind;renderKindFilter();renderEvents();return}
   var ev=e.target.closest('.ev'); if(!ev) return;
   openSheet(null);
