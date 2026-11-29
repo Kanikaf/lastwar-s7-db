@@ -443,6 +443,11 @@ function visible(r){
 function forWho(r){var a=[].concat(split(r['対象職業']),split(r['対象役職']));return a.length?a.join('・'):''}
 function kindLabel(k){var x=KIND[KIND_OLD[k]||k];return x?'<span class="kind '+x[1]+'">'+x[0]+'</span>':'<span class="kind k-none">-</span>'}
 function kindOk(r){return st.kind==='all'||kindOf(r)===st.kind}
+// 開幕前の知識メモ：対象週が開幕前、または（タグ・項目に開幕前があり、対象週がシーズン中の週ではない）もの。「戦争準備」などは拾わない
+function isPreRow(k){var w=String(k['対象週']||''),g=split(k['タグ']);
+  if(/開幕前|プレ|予告/.test(w)) return true;
+  if(/^\s*\d/.test(w)) return false;
+  return g.indexOf('開幕前')>=0||g.indexOf('予告')>=0||g.indexOf('プレシーズン')>=0||/開幕前/.test(k['項目']||'')}
 
 /* ===== データの取り出し ===== */
 function rows(name){return (D&&D[name]||[]).filter(visible)}
@@ -510,9 +515,10 @@ function renderEvents(){
     var r=S.row, h='';
     if(r){h+='<div class="sec">日程</div><p class="empty" style="color:var(--ink)">'+(r['予告日']?'予告 '+esc(r['予告日'])+'　':'')+(r['開幕日']?'開幕 '+esc(r['開幕日']):'開幕日未定')+'</p>';
       if(r['予告期間の内容']) h+='<button type="button" class="ev" data-pre="1"><span>'+esc(r['予告期間の内容'])+'</span></button>';}
-    var pre=rows('知識メモ').filter(function(k){return /開幕前|プレ|予告|準備/.test(k['対象週']+' '+k['タグ']+' '+k['項目'])}).filter(kindOk);
+    var preAll=preferS7(rows('知識メモ').filter(isPreRow)), pre=preAll.filter(kindOk);
     var grp=[['開幕2週間前から',function(k){return /2週/.test(k['対象週'])}],['開幕1週間前から',function(k){return /1週/.test(k['対象週'])}],['開幕までに',function(k){return !/[12]週/.test(k['対象週'])}]];
     grp.forEach(function(g){var list=pre.filter(g[1]);if(list.length)h+='<div class="sec">'+g[0]+'</div>'+list.map(function(k){return '<button type="button" class="ev" data-k="'+esc(k['知識ID'])+'">'+kindLabel(k['種類'])+'<span>'+esc(k['項目'])+'</span></button>'}).join('')});
+    if(pre.length<preAll.length) h+='<p class="hint" style="margin-top:8px">種類で絞り込み中です。「すべて」を押すと、ほかに'+(preAll.length-pre.length)+'件の準備が出ます。</p>';
     $('#evList').innerHTML=h||'<div class="empty">開幕前の情報はまだ登録されていません。</div>';
     return;
   }
@@ -779,7 +785,7 @@ function answerPlans(only){
 }
 function answerPre(which,note){   // which: 1=開幕1週間前, 2=開幕2週間前, 0=開幕前すべて
   var S=season();
-  var all=preferS7(rows('知識メモ').filter(function(k){return /開幕前|プレ|予告|準備/.test(k['対象週']+' '+k['タグ']+' '+k['項目'])}));
+  var all=preferS7(rows('知識メモ').filter(isPreRow));
   var pick=function(n){return all.filter(function(k){return n===1?/1週/.test(k['対象週']):n===2?/2週/.test(k['対象週']):!/[12]週/.test(k['対象週'])})};
   var h='', rng=function(n){if(!S.open)return '';var a=new Date(S.open.getTime()-(n*7)*86400000),b=new Date(S.open.getTime()-((n-1)*7+1)*86400000);return md(a)+'（'+dow(a)+'）〜'+md(b)+'（'+dow(b)+'）'};
   var sec=function(n,title){var list=pick(n);if(!list.length)return '';
