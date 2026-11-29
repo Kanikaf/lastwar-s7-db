@@ -219,7 +219,6 @@ dialog img{display:block;max-width:100%;margin:0 auto}
           
           <label class="field"><span>役職</span><select id="cRole">
             <option value="">選んでください</option><option value="盟主">盟主</option><option value="戦神">戦神</option><option value="女神">女神</option><option value="理事">理事</option><option value="執事">執事</option><option value="R4">R4（役職なし）</option><option value="一般">一般メンバー</option></select></label>
-          <label class="field" style="grid-column:1/-1"><span>作戦計画システム</span><select id="cPlan"></select></label>
         </div>
         <div class="wklabel">シーズンの週</div>
         <div class="wkbtns" id="wkBtns" role="group" aria-label="シーズンの週"></div>
@@ -387,7 +386,7 @@ try{localStorage.removeItem('s7db_theme')}catch(e){} root.removeAttribute('data-
 /* ===== 状態 ===== */
 var D=null;                                         // 公開データ
 var st=Object.assign({server:'',job:'',plan:'',role:'',week:null,kind:'all',zk:'all'},store('s7db_cond')||{});
-function save(){store('s7db_cond',{server:st.server,job:st.job,plan:st.plan,role:st.role})}
+function save(){store('s7db_cond',{server:st.server,job:st.job,role:st.role})}
 
 /* ===== 日付・週 ===== */
 // ゲームの1日はサーバー時間（UTC-2）の0時で切り替わる。日付はサーバー日で数え、時刻は端末の時間で表示する
@@ -438,11 +437,10 @@ function curWeek(){var S=season();if(st.week==='open')return 1;if(st.week!=null)
 /* ===== 条件での絞り込み ===== */
 function visible(r){
   var j=split(r['対象職業']); if(j.length&&j.indexOf(st.job)<0) return false;
-  var p=split(r['対象作戦計画']); if(p.length&&p.indexOf(st.plan)<0) return false;
   var ro=split(r['対象役職']); if(ro.length){var tags=ROLE_TAGS[st.role]||[];if(!ro.some(function(x){return tags.indexOf(x)>=0}))return false;}
   return true;
 }
-function forWho(r){var a=[].concat(split(r['対象職業']),split(r['対象作戦計画']),split(r['対象役職']));return a.length?a.join('・'):''}
+function forWho(r){var a=[].concat(split(r['対象職業']),split(r['対象役職']));return a.length?a.join('・'):''}
 function kindLabel(k){var x=KIND[KIND_OLD[k]||k];return x?'<span class="kind '+x[1]+'">'+x[0]+'</span>':'<span class="kind k-none">-</span>'}
 function kindOk(r){return st.kind==='all'||kindOf(r)===st.kind}
 
@@ -469,11 +467,6 @@ function groupSingles(list){       // 同じ日・時刻・イベント名は1�
 }
 
 /* ===== 右側：条件 ===== */
-function fillPlans(){
-  var ps=(D&&D['作戦計画']||[]).slice().sort(function(a,b){return (num(a['並び順'])||99)-(num(b['並び順'])||99)});
-  $('#cPlan').innerHTML='<option value="">まだ選んでいない</option>'+ps.map(function(p){return '<option value="'+esc(p['計画名'])+'">'+esc(p['計画名'])+(p['説明']?'（'+esc(p['説明'])+'）':'')+'</option>'}).join('');
-  $('#cPlan').value=st.plan||'';
-}
 function renderCond(){
   $('#cServer').value=st.server||''; $('#cJob').value=st.job||''; $('#cRole').value=st.role||'';
   $('#cJob').classList.toggle('unset',!st.job); $('#cRole').classList.toggle('unset',!st.role);
@@ -500,7 +493,7 @@ function renderCond(){
   }
   $('#wkRange').textContent=rg;
   $('#mWkRange').textContent=rg;
-  $('#mSum').textContent=[st.server?'#'+st.server:'サーバー未設定',st.job||'職業未選択',st.plan||'',st.role?(st.role==='R4'?'R4':st.role==='一般'?'一般メンバー':st.role):''].filter(Boolean).join('・');
+  $('#mSum').textContent=[st.server?'#'+st.server:'サーバー未設定',st.job||'職業未選択',st.role?(st.role==='R4'?'R4':st.role==='一般'?'一般メンバー':st.role):''].filter(Boolean).join('・');
   $('#mEvBtn').textContent=(st.week==='pre'?'開幕前':st.week==='open'?'開幕日':'第'+w+'週')+'のイベントを見る';
 }
 
@@ -569,18 +562,36 @@ function partHtml(ids){
   if(!ids.length) return '';
   return '<div class="shots">'+ids.map(function(id){return '<button type="button" class="shot" data-part="'+esc(id)+'"><span class="ph">画像を読み込み中…</span></button>'}).join('')+'</div>';
 }
+// GASは同時にたくさん呼ぶと失敗するので、同時に2件までに絞り、失敗したら少し待って2回まで取り直す
+var partQ=[],partRun=0,partWait={};
+function partPump(){
+  while(partRun<2&&partQ.length){
+    var job=partQ.shift(); partRun++;
+    (function(job){
+      var go=function(n){
+        fetch(API+'?type=part&id='+encodeURIComponent(job.id)).then(function(r){return r.json()}).then(function(j){
+          if(!j.ok) throw new Error(j.error);
+          var src='data:'+j.mime+';base64,'+j.data; partCache[job.id]=src; try{store('s7db_p_'+job.id,src)}catch(e){}
+          job.ok(src); partRun--; partPump();
+        }).catch(function(e){
+          if(n<2){setTimeout(function(){go(n+1)},800*(n+1))}else{job.ng(e); partRun--; partPump();}
+        });
+      };
+      go(0);
+    })(job);
+  }
+}
 function loadPart(id){
   if(partCache[id]) return Promise.resolve(partCache[id]);
-  var c=store('s7db_p_'+id); if(c){partCache[id]=c;return Promise.resolve(c);}
-  return fetch(API+'?type=part&id='+encodeURIComponent(id)).then(function(r){return r.json()}).then(function(j){
-    if(!j.ok) throw new Error(j.error);
-    var src='data:'+j.mime+';base64,'+j.data; partCache[id]=src; store('s7db_p_'+id,src); return src;
-  });
+  var c=null; try{c=store('s7db_p_'+id)}catch(e){} if(c){partCache[id]=c;return Promise.resolve(c);}
+  if(partWait[id]) return partWait[id];
+  partWait[id]=new Promise(function(ok,ng){partQ.push({id:id,ok:ok,ng:ng});partPump()}).then(function(s){delete partWait[id];return s},function(e){delete partWait[id];throw e});
+  return partWait[id];
 }
 function hydrateParts(scope){
   scope.querySelectorAll('[data-part]').forEach(function(b){
     if(b.dataset.done) return; b.dataset.done='1';
-    loadPart(b.dataset.part).then(function(src){b.innerHTML='<img alt="" src="'+src+'">'}).catch(function(){b.innerHTML='<span class="ph">画像を読み込めませんでした</span>'});
+    loadPart(b.dataset.part).then(function(src){b.innerHTML='<img alt="" src="'+src+'">';delete b.dataset.failed}).catch(function(e){b.dataset.failed='1';b.title=String(e&&e.message||e);b.innerHTML='<span class="ph">画像を読み込めませんでした<br>（押すと再読み込み）</span>'});
   });
 }
 function partName(id){var p=(D&&D['画像パーツ']||[]).filter(function(x){return x['パーツID']===id})[0];return p?p['何を示すか']:''}
@@ -745,6 +756,27 @@ function answerSkills(){
   else h+='<p class="muted" style="font-size:12px">スキル名を押すと、効果が出ます。</p>';
   botSay(h+partHtml(parts));
 }
+// 作戦計画（作戦実験室）：タグ「作戦計画」＋発展/支援/攻撃の知識メモを、要点の「LvNNで解放」で並べる
+var PLAN_CATS=['発展','支援','攻撃'], planCtx=false;   // planCtx：直前の答えが作戦計画の一覧だった
+function planRows(){return rows('知識メモ').filter(function(k){var g=split(k['タグ']);return g.indexOf('作戦計画')>=0&&/Lv\d+で解放/.test(k['要点（管理者の言葉・1〜2行）'])}).map(function(k){var g=split(k['タグ']),c=PLAN_CATS.filter(function(x){return g.indexOf(x)>=0})[0]||'';return {k:k,cat:c,lv:+String(k['要点（管理者の言葉・1〜2行）']).match(/Lv(\d+)で解放/)[1]}}).sort(function(a,b){return a.lv-b.lv})}
+function answerPlans(only){
+  var list=planRows(), P='要点（管理者の言葉・1〜2行）';
+  if(!list.length){botSay('<p>作戦計画の情報はまだ登録されていません。</p>');return}
+  var desc={};(D['作戦計画']||[]).forEach(function(r){desc[r['計画名']]=r['説明']});
+  var cats=only?[only]:PLAN_CATS.slice();
+  var h='<p class="lead">作戦計画の一覧（作戦実験室）'+(only?'：'+esc(only):'')+'</p><p class="muted" style="font-size:13px">作戦実験室のLvで解放されます。毎日0時（サーバー時間）にその日の計画3つが入れ替わります。名前を押すと説明が出ます。</p>';
+  cats.forEach(function(c){
+    var xs=list.filter(function(x){return x.cat===c}); if(!xs.length) return;
+    h+='<h3>'+esc(c)+(desc[c]?' <span class="muted" style="font-size:12px;font-weight:normal">'+esc(desc[c])+'</span>':'')+'</h3><table class="tt"><tbody>';
+    xs.forEach(function(x){var e=String(x.k[P]).replace(/^[^。]*Lv\d+で解放。/,'');
+      h+='<tr><th>Lv'+x.lv+'</th><td><button type="button" class="link" data-k="'+esc(x.k['知識ID'])+'">'+esc(x.k['項目'])+'</button><br><span style="font-size:13px">'+esc(e)+'</span></td></tr>'});
+    h+='</tbody></table>';
+  });
+  var sys=preferS7(rows('知識メモ').filter(function(k){var g=split(k['タグ']);return (g.indexOf('作戦実験室')>=0||g.indexOf('作戦計画')>=0)&&!/Lv\d+で解放/.test(k[P])&&PLAN_CATS.indexOf(k['項目'].replace(/の効果$/,''))<0}));
+  if(only) h+='<p class="muted" style="font-size:12px">ほかの種類は「支援だけ」「攻撃だけ」「作戦計画の一覧」で見られます。</p>';
+  else if(sys.length) h+='<h3>しくみ</h3><p style="font-size:13px">'+sys.map(function(k){return '<button type="button" class="link" data-k="'+esc(k['知識ID'])+'">'+esc(k['項目'])+'</button>'}).join('・')+'</p>';
+  botSay(h); planCtx=true;
+}
 function answerPre(which,note){   // which: 1=開幕1週間前, 2=開幕2週間前, 0=開幕前すべて
   var S=season();
   var all=preferS7(rows('知識メモ').filter(function(k){return /開幕前|プレ|予告|準備/.test(k['対象週']+' '+k['タグ']+' '+k['項目'])}));
@@ -856,7 +888,7 @@ function dispatchAI(r){
 }
 /* 質問の判断（AIなしの言葉判断） */
 // 言い換え（最初から入っているもの）。スプシの「言い換え」シートがあれば後ろに足す
-var ALIAS_BASE=[['初日','1日目'],['開幕日','1日目'],['最終日','56日目'],['最終週','8週'],['デイリー','毎日'],
+var ALIAS_BASE=[['戦術プラン','作戦計画'],['作戦プラン','作戦計画'],['作戦スキル','作戦計画'],['作戦計画プラン','作戦計画'],['初日','1日目'],['開幕日','1日目'],['最終日','56日目'],['最終週','8週'],['デイリー','毎日'],
   ['いつ始まる','いつから'],['いつはじまる','いつから'],['最初の週','1週目'],['はじめの週','1週目'],
   ['かいまくまえ','開幕前'],['かいまく','開幕'],['報酬上限','上限'],['増やし方','入手'],['稼ぎ方','入手'],['集め方','入手'],
   ['シーズン開始まで','開幕まで'],['シーズン開始前','開幕前'],['シーズンが始まるまで','開幕まで'],['シーズンが始まる前','開幕前'],['始まる前','開幕前'],['始まるまで','開幕まで'],['はじまる前','開幕前'],['はじまるまで','開幕まで']];
@@ -898,6 +930,22 @@ function handleQ(q,svInQ){
     var sk=skillRows().map(function(x){return x.k}).filter(function(k){return t.indexOf(k['項目'])>=0});
     if(sk.length){answerKnowledge(sk);return}
     answerSkills();return
+  }
+  // 作戦計画の種類だけ（「発展だけ見たい」、作戦計画の一覧のあとの「支援は？」など）
+  var wasPlan=planCtx; planCtx=false;
+  var catm=t.match(/発展|支援|攻撃/);
+  if(catm&&(/^(発展|支援|攻撃)(の|系|型)?(作戦)?(計画|プラン)?(だけ|のみ)?(を|が)?(見たい|みたい|見せて|一覧|教えて|は)?[？?。！!]*$/.test(t)||(/作戦計画|作戦実験室/.test(t)&&/だけ|のみ|一覧|見|教え/.test(t))||(wasPlan&&/だけ|のみ|見|一覧|教え|は[？?]?$/.test(t)))){answerPlans(catm[0]);return}
+  // 作戦計画：計画名が入っていればその計画、しくみの言葉（指定交換・計算パワーなど）は通常の検索、それ以外は一覧
+  if(/作戦計画|作戦実験室/.test(t)){
+    var pk=planRows().map(function(x){return x.k}).filter(function(k){return t.indexOf(k['項目'])>=0});
+    if(pk.length){answerKnowledge(pk);return}
+    // 一覧の言葉があれば一覧。しくみの言葉（指定交換・計算パワーなど）だけなら通常の検索。どちらもなければ一覧
+    var mech=t.match(/指定交換|指定変更|計算パワー|演算力|エナジー|バッテリー|更新|入れ替|戦術カード|併用|使い方|ルール|順番|レベルアップ|上限|素材|いつ|開放後/);
+    if(/一覧|リスト|全部|すべて|全て|見たい|見せ|どんな|何があ|なにがあ|種類|まとめ|毎|ごと|発展|支援|攻撃/.test(t)||!mech){answerPlans();return}
+    var mw={'指定変更':'指定交換','演算力':'計算パワー','入れ替':'更新','バッテリー':'エナジー','開放後':'順番'}[mech[0]]||mech[0];
+    var mk=rows('知識メモ').filter(function(k){var g=split(k['タグ']);return (g.indexOf('作戦実験室')>=0||g.indexOf('作戦計画')>=0)&&(k['項目']+' '+k['タグ']+' '+k['要点（管理者の言葉・1〜2行）']).indexOf(mw)>=0});
+    mk.sort(function(a,b){return (b['項目'].indexOf(mw)>=0)-(a['項目'].indexOf(mw)>=0)});
+    if(mk.length){answerKnowledge(mk.slice(0,4));return}
   }
   var detail=/詳し|くわし|仕組み|システム|ルール|マップ|施設|勝ち|負け/.test(t);
   // 「〜について詳しく知りたい」などの言い回しは、探す言葉から外す
@@ -1033,7 +1081,7 @@ function handleQ(q,svInQ){
   NEED_AI=true;   // 言葉のパターンでは答えられなかった → AIに振り分けを頼む
 }
 
-[['answerWeek','週'],['answerDay','日'],['answerEvent','イベント'],['answerKnowledge','知識'],['answerOverview','流れ'],['answerSchedule','開幕日'],['answerAllDays','日ごと一覧'],['answerDaily','毎日'],['answerPre','開幕前'],['answerSkills','職業スキル'],['notFound','見つからない']].forEach(function(x){
+[['answerWeek','週'],['answerDay','日'],['answerEvent','イベント'],['answerKnowledge','知識'],['answerOverview','流れ'],['answerSchedule','開幕日'],['answerAllDays','日ごと一覧'],['answerDaily','毎日'],['answerPre','開幕前'],['answerSkills','職業スキル'],['answerPlans','作戦計画'],['notFound','見つからない']].forEach(function(x){
   var f=eval(x[0]); var w=function(){ansType=x[1];return f.apply(this,arguments)};
   eval(x[0]+'=w');
 });
@@ -1052,6 +1100,7 @@ $('#ask').addEventListener('submit',function(e){
 });
 log.addEventListener('click',function(e){
   var b=e.target.closest('[data-part]');if(b&&b.querySelector('img')){openImg(b.dataset.part);return}
+  if(b&&b.dataset.failed){delete b.dataset.done;b.innerHTML='<span class="ph">画像を読み込み中…</span>';hydrateParts(b.parentNode);return}
   var ev=e.target.closest('[data-eval]');
   if(ev){var box=ev.closest('.tfb'),id=box.dataset.log;
     if(ev.dataset.eval==='○'){sendLog({id:id,eval:'○'});box.innerHTML='<span class="muted">ありがとうございます（記録しました）</span>';}
@@ -1088,7 +1137,6 @@ function sideClick(e){
 $('#side').addEventListener('click',sideClick); $('#mbar').addEventListener('click',sideClick);
 $('#cServer').addEventListener('change',function(){var v=String(num(this.value)||'');if(v===st.server)return;st.server=v;st.week=null;save();renderCond();renderEvents()});
 $('#cJob').addEventListener('change',function(){st.job=this.value;save();renderCond();renderEvents();renderZukan()});
-$('#cPlan').addEventListener('change',function(){st.plan=this.value;save();renderCond();renderEvents();renderZukan()});
 $('#cRole').addEventListener('change',function(){st.role=this.value;save();renderCond();renderEvents();renderZukan()});
 
 /* ===== 図鑑 ===== */
@@ -1133,7 +1181,7 @@ window.addEventListener('hashchange',route);
 function applyData(d){
   if(LANG==='en'&&!applyData._tr){applyData._tr=1;loadTr();}
   D=d; $('#updated').textContent='情報更新 '+(d.updated||'');
-  fillPlans(); renderCond(); renderKindFilter(); renderEvents(); renderZukan();
+  renderCond(); renderKindFilter(); renderEvents(); renderZukan();
 }
 function load(){
   var cached=store('s7db_data'); if(cached) applyData(cached);
