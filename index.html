@@ -537,8 +537,7 @@ function renderEvents(){
     });
     var tips=rows('知識メモ').filter(function(k){return /開幕当日/.test(k['タグ'])}).filter(kindOk);
     if(tips.length) h+='<div class="sec">ポイント</div>'+tips.map(function(k){return '<button type="button" class="ev" data-k="'+esc(k['知識ID'])+'">'+kindLabel(k['種類'])+'<span>'+esc(k['項目'])+'</span></button>'}).join('');
-    var starts=d1.filter(function(r){return num(r['終了日目'])!=null&&num(r['終了日目'])!==1});
-    if(starts.length) h+='<div class="sec">この日から始まるもの</div>'+starts.map(function(r){return '<button type="button" class="ev" data-name="'+esc(r['イベント名'])+'">'+kindLabel(r['種類'])+'<span>'+esc(r['イベント名'])+(r['内容']?' '+esc(r['内容']):'')+'</span><span class="sub">1〜'+esc(r['終了日目'])+'日目</span></button>'}).join('');
+    // 1日目から何日も続くイベント（殲滅作戦など）は、第1週のほうに出す
     $('#evList').innerHTML=h||'<div class="empty">開幕日の予定はまだ登録されていません。</div>';
     return;
   }
