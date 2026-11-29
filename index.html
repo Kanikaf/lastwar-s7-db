@@ -591,7 +591,7 @@ function loadPart(id){
 function hydrateParts(scope){
   scope.querySelectorAll('[data-part]').forEach(function(b){
     if(b.dataset.done) return; b.dataset.done='1';
-    loadPart(b.dataset.part).then(function(src){b.innerHTML='<img alt="" src="'+src+'">';delete b.dataset.failed}).catch(function(e){b.dataset.failed='1';b.title=String(e&&e.message||e);b.innerHTML='<span class="ph">画像を読み込めませんでした<br>（押すと再読み込み）</span>'});
+    loadPart(b.dataset.part).then(function(src){b.innerHTML='<img alt="" src="'+src+'">';delete b.dataset.failed}).catch(function(e){b.dataset.failed='1';b.title=String(e&&e.message||e);b.innerHTML='<span class="ph">画像を読み込めませんでした<br>（押すと再読み込み）<br><small style="font-size:10px;opacity:.7">'+esc(String(e&&e.message||e).slice(0,60))+'</small></span>'});
   });
 }
 function partName(id){var p=(D&&D['画像パーツ']||[]).filter(function(x){return x['パーツID']===id})[0];return p?p['何を示すか']:''}
@@ -888,7 +888,7 @@ function dispatchAI(r){
 }
 /* 質問の判断（AIなしの言葉判断） */
 // 言い換え（最初から入っているもの）。スプシの「言い換え」シートがあれば後ろに足す
-var ALIAS_BASE=[['戦術プラン','作戦計画'],['作戦プラン','作戦計画'],['作戦スキル','作戦計画'],['作戦計画プラン','作戦計画'],['初日','1日目'],['開幕日','1日目'],['最終日','56日目'],['最終週','8週'],['デイリー','毎日'],
+var ALIAS_BASE=[['シーズンバフ','シーズン特効'],['シーズンブースト','シーズン特効'],['シーズン効果','シーズン特効'],['戦術プラン','作戦計画'],['作戦プラン','作戦計画'],['作戦スキル','作戦計画'],['作戦計画プラン','作戦計画'],['初日','1日目'],['開幕日','1日目'],['最終日','56日目'],['最終週','8週'],['デイリー','毎日'],
   ['いつ始まる','いつから'],['いつはじまる','いつから'],['最初の週','1週目'],['はじめの週','1週目'],
   ['かいまくまえ','開幕前'],['かいまく','開幕'],['報酬上限','上限'],['増やし方','入手'],['稼ぎ方','入手'],['集め方','入手'],
   ['シーズン開始まで','開幕まで'],['シーズン開始前','開幕前'],['シーズンが始まるまで','開幕まで'],['シーズンが始まる前','開幕前'],['始まる前','開幕前'],['始まるまで','開幕まで'],['はじまる前','開幕前'],['はじまるまで','開幕まで']];
